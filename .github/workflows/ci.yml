@@ -1,0 +1,87 @@
+# CI：每次 push / PR 都验证代码是否可用
+# 四个环节：拉代码 → 装环境 → 验证（lint/类型/测试）→ 构建产物
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 流水线只需要读代码，最小权限原则
+permissions:
+  contents: read
+
+# 同一个分支连推多次时，取消上一次还在跑的，省时间也省额度
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 第一段：质量检查，在 Node 20 / 22 两个版本上各跑一遍
+  quality:
+    name: 质量检查 (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm（版本取自 package.json 的 packageManager）
+        uses: pnpm/action-setup@v4
+
+      - name: 安装 Node 并启用 pnpm 缓存
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: 安装依赖
+        # --frozen-lockfile：lockfile 和 package.json 不一致就直接失败，
+        # 保证 CI 用到的依赖和你本地完全一致
+        run: pnpm install --frozen-lockfile
+
+      - name: 代码风格检查
+        run: pnpm lint
+
+      - name: 类型检查
+        run: pnpm typecheck
+
+      - name: 单元测试
+        run: pnpm test
+
+  # 第二段：质量检查通过后才构建，产物上传给后续部署环节使用
+  build:
+    name: 构建产物
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: 安装 Node 并启用 pnpm 缓存
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建
+        run: pnpm build
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
