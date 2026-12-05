@@ -32,6 +32,8 @@ pnpm check            # 以上四步一次跑完
 - `concurrency` + `cancel-in-progress`：同一分支连推多次，只保留最新一次运行。
 - `permissions: contents: read`：流水线默认只读代码，最小权限。
 
+main 已开分支保护：必须走 PR，且上面三个检查全绿才能合入。详见 [docs/ci-cd.md](docs/ci-cd.md)。
+
 ## 目录
 
 ```
