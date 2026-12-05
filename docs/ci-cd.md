@@ -66,8 +66,68 @@ pnpm test
 
 `pnpm check` 会把四步一次跑完（含 build）。
 
+## 门禁：main 分支保护
+
+main 上已经开了保护，规则如下：
+
+| 规则 | 效果 |
+|---|---|
+| 必须走 Pull Request | 直接 `git push origin main` 会被拒绝 |
+| 必须通过 3 个检查 | 质量检查 (node 20)、质量检查 (node 22)、构建产物 全绿才能合并 |
+| 必须与 main 同步 | 分支落后时要先 rebase/merge，避免"green 了但合进去冲突" |
+| 禁止强推、禁止删分支 | 防止历史被改写 |
+| 管理员也受约束 | `enforce_admins` 已打开，自己也不能绕 |
+
+### 日常开发流程
+
+```bash
+git checkout -b feat/xxx        # 1. 开分支
+#   改代码
+git commit -am "feat: ..."      # 2. 提交
+git push -u origin feat/xxx     # 3. 推送分支
+gh pr create --fill             # 4. 开 PR
+gh pr checks --watch            # 5. 等检查
+gh pr merge --squash --delete-branch   # 6. 全绿后合并
+```
+
+### 临时关掉门禁（紧急修复时）
+
+```bash
+# 关闭
+gh api -X DELETE repos/more-so/ci-lab/branches/main/protection
+# 改完再按上面的规则重新打开（参数见 git 历史或本文档）
+```
+
+## 踩过的坑
+
+**1. 令牌缺少 workflow 权限**
+
+GitHub 不允许普通访问令牌创建或修改 `.github/workflows/*`，push 时会被拒：
+
+```
+refusing to allow a Personal Access Token to create or update workflow
+`.github/workflows/ci.yml` without `workflow` scope
+```
+
+解决：`gh auth refresh -h github.com -s workflow`，重新授权一次。
+
+**2. 管理员默认不受分支保护约束**
+
+第一次设保护时 `enforce_admins` 是 false，结果直接推 main 竟然成功了，还带着一个失败测试。
+所以必须显式打开 `enforce_admins`，否则"门禁"只对协作者有效。
+
+**3. TypeScript 7 与 typescript-eslint 不兼容**
+
+`typescript-eslint` 报 `does not support TS 7.0`，把 TypeScript 固定到 6.x 即可。
+
+**4. npm 官源慢导致 pnpm 卡住**
+
+安装依赖时用 `--registry=https://registry.npmmirror.com` 临时换镜像，锁文件里不会写入镜像地址，
+CI 上仍走官方源，不受影响。
+
 ## 当前状态
 
 - ✅ 触发、lint、类型检查、测试、构建、artifact、缓存、并发取消
+- ✅ 分支保护 + 三个必需检查 + 管理员同受约束
 - ⬜ CD（部署）：下一轮再做
-- ⬜ 分支保护（PR 必须通过 check 才能合并）：需要在 GitHub 网页配置，或在 `gh auth` 完成后用命令配置
+- ⬜ 本机自托管 runner：下一轮再做
