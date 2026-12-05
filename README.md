@@ -1,5 +1,7 @@
 # ci-lab
 
+[![CI](https://github.com/more-so/ci-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/more-so/ci-lab/actions/workflows/ci.yml)
+
 一个用来练习 CI/CD 的最小 TypeScript 库：自带 lint、类型检查、单元测试和构建，
 让流水线上每一步都有真实内容可跑，而不是只有 `echo`。
 
